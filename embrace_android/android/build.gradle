@@ -21,7 +21,13 @@ android {
     }
   }
 
-  sourceSets { main.java.srcDirs += "src/main/kotlin" }
+  sourceSets {
+    main.java.srcDirs += "src/main/kotlin"
+    test.java.srcDirs += "src/test/kotlin"
+  }
+
+  // android.util.Log is a stub in local unit tests.
+  testOptions { unitTests.returnDefaultValues = true }
 }
 
 dependencies {
@@ -33,4 +39,11 @@ dependencies {
   compileOnly "com.github.donpaul120.embrace-android-sdk:embrace-internal-api:$embAndroidSdk"
   compileOnly "com.github.donpaul120.embrace-android-sdk:embrace-android-otel-java:$embAndroidSdk"
   implementation "io.opentelemetry:opentelemetry-exporter-otlp:1.62.0"
+  // OtlpDiskBuffer serialises failed batches with these modules' marshalers
+  // (exporter.internal, not a public API): keep them on the exporter's version.
+  implementation "io.opentelemetry:opentelemetry-exporter-otlp-common:1.62.0"
+  implementation "io.opentelemetry:opentelemetry-exporter-common:1.62.0"
+
+  testImplementation "junit:junit:4.13.2"
+  testImplementation "io.opentelemetry:opentelemetry-sdk-testing:1.62.0"
 }

@@ -23,6 +23,7 @@ import io.embrace.android.embracesdk.otel.java.addJavaLogRecordExporter
 import io.embrace.android.embracesdk.otel.java.addJavaSpanExporter
 import io.opentelemetry.exporter.otlp.http.logs.OtlpHttpLogRecordExporter
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter
+import io.embrace.flutter.otlp.OtlpDiskBuffering
 import java.util.concurrent.TimeUnit
 
 import android.os.Handler
@@ -736,13 +737,13 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
         }
         try {
             val builder = OtlpHttpSpanExporter.builder().setEndpoint(endpoint)
-            val headers = call.getListArgument<Map<String, String>>(EmbraceConstants.HEADERS_ARG_NAME)
-            headers.forEach { header ->
-                header.forEach { (key, value) -> builder.addHeader(key, value) }
-            }
+            val headers = exporterHeaders(call)
+            headers.forEach { (key, value) -> builder.addHeader(key, value) }
             val timeoutSeconds: Int? = call.argument(EmbraceConstants.TIMEOUT_SECONDS_ARG_NAME)
             timeoutSeconds?.let { builder.setTimeout(it.toLong(), TimeUnit.SECONDS) }
-            Embrace.addJavaSpanExporter(builder.build())
+            Embrace.addJavaSpanExporter(
+                OtlpDiskBuffering.spans(context, builder.build(), endpoint, headers)
+            )
         } catch (e: Throwable) {
             Log.w("EmbraceFlutter", "Failed to add span exporter: ${e.message}", e)
         }
@@ -757,17 +758,24 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
         }
         try {
             val builder = OtlpHttpLogRecordExporter.builder().setEndpoint(endpoint)
-            val headers = call.getListArgument<Map<String, String>>(EmbraceConstants.HEADERS_ARG_NAME)
-            headers.forEach { header ->
-                header.forEach { (key, value) -> builder.addHeader(key, value) }
-            }
+            val headers = exporterHeaders(call)
+            headers.forEach { (key, value) -> builder.addHeader(key, value) }
             val timeoutSeconds: Int? = call.argument(EmbraceConstants.TIMEOUT_SECONDS_ARG_NAME)
             timeoutSeconds?.let { builder.setTimeout(it.toLong(), TimeUnit.SECONDS) }
-            Embrace.addJavaLogRecordExporter(builder.build())
+            Embrace.addJavaLogRecordExporter(
+                OtlpDiskBuffering.logs(context, builder.build(), endpoint, headers)
+            )
         } catch (e: Throwable) {
             Log.w("EmbraceFlutter", "Failed to add log record exporter: ${e.message}", e)
         }
         result.success(null)
+    }
+
+    private fun exporterHeaders(call: MethodCall): Map<String, String> {
+        val headers = LinkedHashMap<String, String>()
+        call.getListArgument<Map<String, String>>(EmbraceConstants.HEADERS_ARG_NAME)
+            .forEach { headers.putAll(it) }
+        return headers
     }
 
     private fun mapToEvent(map: Map<String, Any>): EmbraceSpanEvent? {

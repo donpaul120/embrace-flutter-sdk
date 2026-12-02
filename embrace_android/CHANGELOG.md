@@ -1,3 +1,12 @@
+# Unreleased
+
+* The exporters added with `addSpanExporter` and `addLogRecordExporter` now keep a batch they can't export on disk and send it later, instead of dropping it once OTLP's in-memory retry gives up (for example, when the device is offline).
+  * **Storage:** saved bodies are the OTLP/HTTP protobuf the exporter would have sent, kept in the app's no-backup storage, with one queue per signal and endpoint.
+  * **Sending:** saved bodies go out oldest first, on one background thread, after each successful export and at start-up.
+  * **Limits:** 5 MB and 3 days per queue; past that, the oldest bodies are dropped first.
+  * **Delivery:** at least once. A body is sent again if the collector got it but the answer was lost.
+  * **Dependency note:** uses OpenTelemetry Java's `exporter.internal` marshalers, so re-check them when upgrading `opentelemetry-exporter-otlp` from 1.62.0.
+
 # 4.6.0
 
 * Added native handlers for `setSpanStatus`, `updateSpanName`, and `addSpanLink`
