@@ -738,7 +738,9 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
             return
         }
         if (Embrace.isStarted) {
-            Log.w("EmbraceFlutter", "Exporter for $endpoint ignored: Embrace has already started")
+            // The host only: an endpoint's query string could carry a token.
+            val host = runCatching { java.net.URI(endpoint).host }.getOrNull() ?: "?"
+            Log.w("EmbraceFlutter", "Exporter for $host ignored: Embrace has already started")
             result.success(null)
             return
         }
@@ -766,7 +768,9 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
             return
         }
         if (Embrace.isStarted) {
-            Log.w("EmbraceFlutter", "Exporter for $endpoint ignored: Embrace has already started")
+            // The host only: an endpoint's query string could carry a token.
+            val host = runCatching { java.net.URI(endpoint).host }.getOrNull() ?: "?"
+            Log.w("EmbraceFlutter", "Exporter for $host ignored: Embrace has already started")
             result.success(null)
             return
         }

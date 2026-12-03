@@ -84,11 +84,22 @@ internal class OtlpDiskBuffer(
         return result
     }
 
-    fun shutdown() {
-        executor.shutdown()
+    /** Exporters using this buffer: [create] shares one buffer per folder. */
+    private val users = java.util.concurrent.atomic.AtomicInteger(1)
+
+    /** One more exporter uses this buffer; false if it has already shut down. */
+    internal fun acquire(): Boolean {
+        while (true) {
+            val n = users.get()
+            if (n <= 0) return false
+            if (users.compareAndSet(n, n + 1)) return true
+        }
     }
 
-    val isShutdown: Boolean get() = executor.isShutdown
+    /** Stops the background thread once the last exporter using this buffer shuts down. */
+    fun shutdown() {
+        if (users.decrementAndGet() <= 0) executor.shutdown()
+    }
 
     private fun drain() {
         try {
@@ -144,7 +155,8 @@ internal class OtlpDiskBuffer(
 
         /**
          * The buffer for one signal and endpoint, in [context]'s no-backup storage. An exporter
-         * wrapped natively and one added from Dart for the same endpoint get the same buffer.
+         * wrapped natively and one added from Dart for the same endpoint get the same buffer,
+         * which resends with the first one's [headers].
          */
         fun create(
             context: Context,
@@ -154,7 +166,7 @@ internal class OtlpDiskBuffer(
         ): OtlpDiskBuffer {
             val dir = dirFor(context.noBackupFilesDir, "$signal-${endpoint.hashCode().toUInt()}")
             return live.compute(dir) { _, current ->
-                if (current != null && !current.isShutdown) current
+                if (current != null && current.acquire()) current
                 else OtlpDiskBuffer(OtlpDiskQueue(dir), endpoint, headers)
             }!!
         }

@@ -317,6 +317,23 @@ class OtlpDiskBufferTest {
         assertEquals(1, queueSize())
     }
 
+    @Test
+    fun `a shared buffer keeps draining until its last exporter shuts down`() {
+        val b = buffer()
+        assertTrue(b.acquire()) // a second exporter on the same folder
+        idle()
+        b.export(CompletableResultCode.ofFailure(), marshal(span("saved")))
+
+        b.shutdown() // the first exporter goes away
+        b.export(CompletableResultCode.ofSuccess(), marshal(span("live")))
+        idle()
+        assertEquals(0, queueSize())
+
+        b.shutdown() // the last one
+        assertTrue(executor.isShutdown)
+        assertTrue(!b.acquire())
+    }
+
     // --- With the real OTLP exporters ------------------------------------------------------------
 
     @Test

@@ -8,7 +8,7 @@
   * **Refusals:** a 400 or 413 drops that body. A 401, 403 or 404 (credentials or endpoint) keeps the whole queue for a later send, as do offline, 5xx, 408 and 429.
   * **Saving** happens on the thread that completed the export, so it never waits behind a send, and still works after shutdown.
   * **Hot restart:** an exporter added after Embrace has started is not built, since Embrace ignores it; a warning is logged.
-  * **One queue per folder:** an exporter wrapped natively with `OtlpDiskBuffering` and one added from Dart for the same endpoint share one buffer.
+  * **One queue per folder:** an exporter wrapped natively with `OtlpDiskBuffering` and one added from Dart for the same endpoint share one buffer, which resends with the first exporter's headers; its thread stops when the last of them shuts down.
   * **Resending** uses only the endpoint and headers, not a custom TLS context, client certificate, compression or proxy.
   * **Dependency note:** uses OpenTelemetry Java's `exporter.internal` marshalers, so re-check them when upgrading `opentelemetry-exporter-otlp` from 1.62.0.
 
