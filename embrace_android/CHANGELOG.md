@@ -1,3 +1,17 @@
+# Unreleased
+
+* The exporters added with `addSpanExporter` and `addLogRecordExporter` now keep a batch they can't export on disk and send it later, instead of dropping it once OTLP's in-memory retry gives up (for example, when the device is offline).
+  * **Storage:** saved bodies are the OTLP/HTTP protobuf the exporter would have sent, kept in the app's no-backup storage, with one queue per signal and endpoint.
+  * **Sending:** saved bodies go out oldest first, on one background thread, after each successful export and at start-up.
+  * **Limits:** 5 MB and 3 days per queue; past that, the oldest bodies are dropped first.
+  * **Delivery:** at least once. A body is sent again if the collector got it but the answer was lost.
+  * **Refusals:** a 400 or 413 drops that body. A 401, 403 or 404 (credentials or endpoint) keeps the whole queue for a later send, as do offline, 5xx, 408 and 429.
+  * **Saving** happens on the thread that completed the export, so it never waits behind a send, and still works after shutdown.
+  * **Hot restart:** an exporter added after Embrace has started is not built, since Embrace ignores it; a warning is logged.
+  * **One queue per folder:** an exporter wrapped natively with `OtlpDiskBuffering` and one added from Dart for the same endpoint share one buffer, which resends with the first exporter's headers; its thread stops when the last of them shuts down.
+  * **Resending** uses only the endpoint and headers, not a custom TLS context, client certificate, compression or proxy.
+  * **Dependency note:** uses OpenTelemetry Java's `exporter.internal` marshalers, so re-check them when upgrading `opentelemetry-exporter-otlp` from 1.62.0.
+
 # 4.6.0
 
 * Added native handlers for `setSpanStatus`, `updateSpanName`, and `addSpanLink`
