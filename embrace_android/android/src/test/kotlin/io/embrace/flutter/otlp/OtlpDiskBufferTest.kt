@@ -230,8 +230,8 @@ class OtlpDiskBufferTest {
     }
 
     @Test
-    fun `server errors, 408 and 429 keep the batch for later`() {
-        for (code in listOf(500, 503, 408, 429)) {
+    fun `server errors, auth and endpoint errors, 408 and 429 keep the batch for later`() {
+        for (code in listOf(500, 503, 401, 403, 404, 408, 429)) {
             dir.deleteRecursively()
             collector.status = code
             OtlpDiskQueue(dir).store(bytesOf(span("kept on $code")))
@@ -244,8 +244,8 @@ class OtlpDiskBufferTest {
     }
 
     @Test
-    fun `other 4xx drop the batch, since resending can't help`() {
-        for (code in listOf(400, 401, 413)) {
+    fun `a 400 or 413 drops the batch, since resending can't help`() {
+        for (code in listOf(400, 413)) {
             dir.deleteRecursively()
             collector.status = code
             OtlpDiskQueue(dir).store(bytesOf(span("dropped on $code")))
@@ -255,6 +255,34 @@ class OtlpDiskBufferTest {
 
             assertEquals("HTTP $code", 0, queueSize())
         }
+    }
+
+    @Test
+    fun `a 401 keeps the whole queue, not just the first batch`() {
+        collector.status = 401
+        OtlpDiskQueue(dir).apply {
+            store(bytesOf(span("one", 1)))
+            store(bytesOf(span("two", 2)))
+        }
+
+        buffer()
+        idle()
+
+        assertEquals(2, queueSize())
+        assertEquals(1, collector.requests.size)
+    }
+
+    @Test
+    fun `a failed batch is saved without waiting for the drain thread`() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        executor.execute { gate.await() } // a long drain holds the thread
+        val b = buffer()
+
+        val result = b.export(CompletableResultCode.ofFailure(), marshal(span("offline")))
+
+        assertTrue(result.isDone && result.isSuccess)
+        assertEquals(1, queueSize())
+        gate.countDown()
     }
 
     @Test
@@ -279,12 +307,14 @@ class OtlpDiskBufferTest {
     }
 
     @Test
-    fun `an export after shutdown completes instead of hanging`() {
+    fun `an export after shutdown completes, and a failed one is still saved`() {
         val b = buffer()
+        idle()
         b.shutdown()
 
         assertTrue(b.export(CompletableResultCode.ofFailure(), marshal(span("late"))).isSuccess)
         assertTrue(b.export(CompletableResultCode.ofSuccess(), marshal(span("late"))).isSuccess)
+        assertEquals(1, queueSize())
     }
 
     // --- With the real OTLP exporters ------------------------------------------------------------

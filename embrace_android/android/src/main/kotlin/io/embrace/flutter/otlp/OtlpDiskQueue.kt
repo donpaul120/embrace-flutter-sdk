@@ -7,7 +7,9 @@ import java.util.concurrent.atomic.AtomicLong
  * OTLP request bodies that could not be sent, kept on disk until they can be.
  *
  * One file per body, named so that file names sort oldest first. Bounded: past [maxBytes] or
- * [maxAgeMs], the oldest bodies are dropped first. Not thread-safe: use it from one thread.
+ * [maxAgeMs], the oldest bodies are dropped first. [store] may run on any thread, alongside one
+ * thread that drains: stores are serialised, and a drain only reads and deletes whole files, which
+ * are never changed once written.
  */
 internal class OtlpDiskQueue(
     private val dir: File,
@@ -21,20 +23,27 @@ internal class OtlpDiskQueue(
         /** Accepted by the collector: delete it. */
         DELIVERED,
 
-        /** Refused for good (a 4xx other than 408 or 429): delete it, resending can't help. */
+        /** Refused for good (400, 413, another 4xx): the body is the problem, so delete it. */
         REJECTED,
 
-        /** Not sent (offline, timeout, 5xx, 408, 429): keep it and stop until the next drain. */
+        /**
+         * Not sent (offline, timeout, 5xx, 401, 403, 404, 408, 429): keep it and stop until the
+         * next drain.
+         */
         RETRY,
     }
 
     private val sequence = AtomicLong()
 
     /** Saves [body] to send later, then trims the queue to its bounds. */
+    @Synchronized
     fun store(body: ByteArray) {
         if (body.isEmpty()) return
         dir.mkdirs()
-        val name = "%013d-%06d".format(nowMs(), sequence.incrementAndGet() % 1_000_000)
+        // Never before the newest saved body, so a clock set back can't sort new data first and
+        // have size trimming drop it.
+        val at = maxOf(nowMs(), files().lastOrNull()?.let(::createdAtMs) ?: 0L)
+        val name = "%013d-%06d".format(at, sequence.incrementAndGet() % 1_000_000)
         val temp = File(dir, "$name.tmp")
         temp.writeBytes(body)
         if (!temp.renameTo(File(dir, "$name$SUFFIX"))) temp.delete()
@@ -46,10 +55,12 @@ internal class OtlpDiskQueue(
      * offline device doesn't walk the whole queue. Returns how many bodies were delivered.
      */
     fun drain(send: (ByteArray) -> SendResult): Int {
-        trim()
+        synchronized(this) { trim() }
         var delivered = 0
         for (file in files()) {
             val body = try {
+                // Possibly trimmed by a store since the listing.
+                if (!file.exists()) continue
                 file.readBytes()
             } catch (e: Exception) {
                 file.delete()

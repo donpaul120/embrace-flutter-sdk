@@ -42,6 +42,16 @@ class OtlpDiskQueueTest {
     }
 
     @Test
+    fun `a clock set back still sorts new bodies after the saved ones`() {
+        val q = queue(maxBytes = 1)
+        q.store(body("a"))
+        now -= 60_000
+        q.store(body("b")) // over the size limit: the oldest, a, is the one trimmed
+
+        assertEquals(listOf("b"), drainAll(q))
+    }
+
+    @Test
     fun `retry stops the drain and keeps that body and the rest`() {
         val q = queue()
         listOf("a", "b", "c").forEach { q.store(body(it)); now++ }

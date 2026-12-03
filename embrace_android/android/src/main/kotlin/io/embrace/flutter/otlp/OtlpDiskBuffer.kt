@@ -27,8 +27,12 @@ import java.util.concurrent.TimeUnit
  * The stock OTLP exporters retry in memory for a few seconds and then drop the batch, so
  * telemetry recorded on a bad connection, an intent outcome included, was lost. Here a failed
  * batch is serialised to the same OTLP/HTTP protobuf body the exporter would have sent and saved
- * in [OtlpDiskQueue]. After every successful export, and once at start-up, the saved bodies are
- * posted to the same endpoint, oldest first, on one background thread.
+ * in [OtlpDiskQueue], on the thread that completed the export, so a save never waits behind a
+ * drain and still happens after [shutdown]. After every successful export, and once at start-up,
+ * the saved bodies are posted to the same endpoint, oldest first, on one background thread.
+ *
+ * Resent batches go out over [HttpURLConnection] with only [endpoint] and [headers]: an exporter
+ * configured with its own TLS context, client certificate, compression or proxy isn't matched.
  *
  * Delivery is at least once: a batch the collector received but whose answer was lost is sent
  * again. Bounded per signal by [OtlpDiskQueue]'s size and age limits.
@@ -59,26 +63,22 @@ internal class OtlpDiskBuffer(
     fun export(live: CompletableResultCode, marshal: () -> Marshaler): CompletableResultCode {
         val result = CompletableResultCode()
         live.whenComplete {
-            try {
-                if (live.isSuccess) {
+            if (live.isSuccess) {
+                try {
                     // Queue the drain before completing, so it runs before anything queued after.
                     executor.execute(::drain)
-                    result.succeed()
-                } else {
-                    executor.execute {
-                        try {
-                            queue.store(toBytes(marshal()))
-                        } catch (e: Throwable) {
-                            Log.w(TAG, "Couldn't save an OTLP batch for later: ${e.message}")
-                        } finally {
-                            result.succeed()
-                        }
-                    }
+                } catch (e: RejectedExecutionException) {
+                    // Shut down: the batch was sent; what is saved waits for the next launch.
                 }
-            } catch (e: RejectedExecutionException) {
-                // Shut down: nothing more to send or save; don't leave the caller waiting.
-                result.succeed()
+            } else {
+                try {
+                    queue.store(toBytes(marshal()))
+                } catch (e: Throwable) {
+                    // Reported as done anyway, so the exporter doesn't retry a batch it can't keep.
+                    Log.e(TAG, "Couldn't save an OTLP batch for later; it is lost: ${e.message}")
+                }
             }
+            result.succeed()
         }
         return result
     }
@@ -111,6 +111,9 @@ internal class OtlpDiskBuffer(
             val code = connection.responseCode
             when {
                 code in 200..299 -> OtlpDiskQueue.SendResult.DELIVERED
+                // Wrong or rotating credentials, or the wrong endpoint: not the body's fault, so
+                // keep the whole queue rather than deleting it one 401 at a time.
+                code == 401 || code == 403 || code == 404 -> OtlpDiskQueue.SendResult.RETRY
                 code == 408 || code == 429 -> OtlpDiskQueue.SendResult.RETRY
                 code in 400..499 -> OtlpDiskQueue.SendResult.REJECTED
                 else -> OtlpDiskQueue.SendResult.RETRY

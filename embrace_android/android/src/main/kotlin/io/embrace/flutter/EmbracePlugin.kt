@@ -731,7 +731,9 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
 
     private fun handleAddSpanExporter(call: MethodCall, result: Result) {
         val endpoint = call.getStringArgument(EmbraceConstants.ENDPOINT_ARG_NAME)
-        if (endpoint.isEmpty()) {
+        // Embrace ignores exporters added after it starts (a hot restart re-runs Dart's main):
+        // don't build one, or its disk buffer would drain the same folder as the live one.
+        if (endpoint.isEmpty() || Embrace.isStarted) {
             result.success(null)
             return
         }
@@ -752,7 +754,9 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
 
     private fun handleAddLogRecordExporter(call: MethodCall, result: Result) {
         val endpoint = call.getStringArgument(EmbraceConstants.ENDPOINT_ARG_NAME)
-        if (endpoint.isEmpty()) {
+        // Embrace ignores exporters added after it starts (a hot restart re-runs Dart's main):
+        // don't build one, or its disk buffer would drain the same folder as the live one.
+        if (endpoint.isEmpty() || Embrace.isStarted) {
             result.success(null)
             return
         }
