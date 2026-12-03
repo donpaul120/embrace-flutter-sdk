@@ -15,6 +15,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -87,6 +88,8 @@ internal class OtlpDiskBuffer(
         executor.shutdown()
     }
 
+    val isShutdown: Boolean get() = executor.isShutdown
+
     private fun drain() {
         try {
             queue.drain(::post)
@@ -136,17 +139,25 @@ internal class OtlpDiskBuffer(
         fun dirFor(noBackupDir: File, signal: String): File =
             File(noBackupDir, "embrace_flutter_otlp/$signal")
 
-        /** A buffer for one signal and endpoint, in [context]'s no-backup storage. */
+        /** One live buffer per folder, so two exporters on one endpoint share a queue and a drain. */
+        private val live = ConcurrentHashMap<File, OtlpDiskBuffer>()
+
+        /**
+         * The buffer for one signal and endpoint, in [context]'s no-backup storage. An exporter
+         * wrapped natively and one added from Dart for the same endpoint get the same buffer.
+         */
         fun create(
             context: Context,
             signal: String,
             endpoint: String,
             headers: Map<String, String>,
-        ): OtlpDiskBuffer = OtlpDiskBuffer(
-            OtlpDiskQueue(dirFor(context.noBackupFilesDir, "$signal-${endpoint.hashCode().toUInt()}")),
-            endpoint,
-            headers,
-        )
+        ): OtlpDiskBuffer {
+            val dir = dirFor(context.noBackupFilesDir, "$signal-${endpoint.hashCode().toUInt()}")
+            return live.compute(dir) { _, current ->
+                if (current != null && !current.isShutdown) current
+                else OtlpDiskBuffer(OtlpDiskQueue(dir), endpoint, headers)
+            }!!
+        }
     }
 }
 

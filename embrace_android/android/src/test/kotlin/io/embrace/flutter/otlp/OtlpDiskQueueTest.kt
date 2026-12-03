@@ -52,6 +52,17 @@ class OtlpDiskQueueTest {
     }
 
     @Test
+    fun `after a relaunch with the clock set back, new bodies still sort last`() {
+        val dir = File(temp.root, "relaunch")
+        queue(dir).apply { store(body("a")); store(body("b")) }
+        now -= 60_000
+
+        queue(dir, maxBytes = 2).store(body("c")) // a new process: its sequence starts again
+
+        assertEquals(listOf("b", "c"), drainAll(queue(dir)))
+    }
+
+    @Test
     fun `retry stops the drain and keeps that body and the rest`() {
         val q = queue()
         listOf("a", "b", "c").forEach { q.store(body(it)); now++ }

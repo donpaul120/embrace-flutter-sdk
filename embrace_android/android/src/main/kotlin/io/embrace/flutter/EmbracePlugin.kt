@@ -733,7 +733,12 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
         val endpoint = call.getStringArgument(EmbraceConstants.ENDPOINT_ARG_NAME)
         // Embrace ignores exporters added after it starts (a hot restart re-runs Dart's main):
         // don't build one, or its disk buffer would drain the same folder as the live one.
-        if (endpoint.isEmpty() || Embrace.isStarted) {
+        if (endpoint.isEmpty()) {
+            result.success(null)
+            return
+        }
+        if (Embrace.isStarted) {
+            Log.w("EmbraceFlutter", "Exporter for $endpoint ignored: Embrace has already started")
             result.success(null)
             return
         }
@@ -756,7 +761,12 @@ public class EmbracePlugin : FlutterPlugin, MethodCallHandler {
         val endpoint = call.getStringArgument(EmbraceConstants.ENDPOINT_ARG_NAME)
         // Embrace ignores exporters added after it starts (a hot restart re-runs Dart's main):
         // don't build one, or its disk buffer would drain the same folder as the live one.
-        if (endpoint.isEmpty() || Embrace.isStarted) {
+        if (endpoint.isEmpty()) {
+            result.success(null)
+            return
+        }
+        if (Embrace.isStarted) {
+            Log.w("EmbraceFlutter", "Exporter for $endpoint ignored: Embrace has already started")
             result.success(null)
             return
         }

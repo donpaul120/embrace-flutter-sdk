@@ -40,9 +40,11 @@ internal class OtlpDiskQueue(
     fun store(body: ByteArray) {
         if (body.isEmpty()) return
         dir.mkdirs()
-        // Never before the newest saved body, so a clock set back can't sort new data first and
-        // have size trimming drop it.
-        val at = maxOf(nowMs(), files().lastOrNull()?.let(::createdAtMs) ?: 0L)
+        // After the newest saved body, so a clock set back can't sort new data first and have
+        // size trimming drop it. Strictly after: the sequence restarts in every process.
+        val now = nowMs()
+        val newest = files().lastOrNull()?.let(::createdAtMs) ?: 0L
+        val at = if (now > newest) now else newest + 1
         val name = "%013d-%06d".format(at, sequence.incrementAndGet() % 1_000_000)
         val temp = File(dir, "$name.tmp")
         temp.writeBytes(body)
