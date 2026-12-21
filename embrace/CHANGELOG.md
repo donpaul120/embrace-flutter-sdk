@@ -1,3 +1,19 @@
+# 4.9.0
+
+* Added a screen-load span to `EmbraceNavigationObserver`, timed from the last user touch to the first frame of the new route
+* Bug fixes
+* Updated Embrace iOS SDK to 6.21.0
+
+# 4.8.0
+
+* Version bump
+
+# 4.7.0
+
+* Added `EmbraceStartupTracker` for automatic time-to-first-frame span instrumentation
+* Added time-to-interactive (TTI) span instrumentation to `EmbraceNavigationObserver`
+* Moved `EmbraceGoRouterObserver` to the standalone `embrace_go_router` package
+
 # 4.6.0
 
 * Added OpenTelemetry API compliance: `EmbraceOTelFactory`, `EmbraceTracerProvider`, `EmbraceTracer`, `EmbraceLoggerProvider`, and `EmbraceLogger` are now registered with `dartastic_opentelemetry_api` on `Embrace.start()`

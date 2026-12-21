@@ -1,7 +1,8 @@
 name: embrace_android
 description: Android implementation of the embrace plugin as defined by the embrace_platform_interface package.
-version: 4.6.0
+version: 4.9.0-mpt.1
 homepage: https://embrace.io
+publish_to: https://moniepub.moniepoint.com
 environment:
   sdk: ">=3.0.0 <4.0.0"
   flutter: ">=2.0.0"
@@ -14,7 +15,9 @@ flutter:
         pluginClass: EmbracePlugin
         dartPluginClass: EmbraceAndroid
 dependencies:
-  embrace_platform_interface: ">=4.6.0 <4.7.0"
+  embrace_platform_interface:
+    hosted: https://moniepub.moniepoint.com
+    version: ">=4.9.0-mpt.1 <4.10.0"
   flutter:
     sdk: flutter
 dev_dependencies:

@@ -1,3 +1,15 @@
+# 4.9.0
+
+* Version bump
+
+# 4.8.0
+
+* Updated Embrace Android SDK to 8.4.0
+
+# 4.7.0
+
+* Updated Embrace Android SDK to 8.3.1
+
 # 4.6.0
 
 * Added native handlers for `setSpanStatus`, `updateSpanName`, and `addSpanLink`
